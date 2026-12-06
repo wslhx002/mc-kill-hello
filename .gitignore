@@ -1,0 +1,10 @@
+.gradle/
+/app/build/
+build/
+*.apk
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+*.log
