@@ -126,7 +126,7 @@ data class JavaVersion(
 data class AssetIndex(
     val objects: Map<String, AssetObject> = emptyMap())
 {
-    val all: List<AssetObject> get() = objects.values
+    val all: List<AssetObject> get() = objects.values.toList()
 }
 
 @Serializable
