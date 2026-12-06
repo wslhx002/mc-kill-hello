@@ -27,6 +27,7 @@ import com.minebox.launcher.data.util.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -199,14 +200,16 @@ class GameRepository(
         }
         val indexJson = Http.decode<AssetIndexJson>(idxFile.readText())
         val semaphore = Semaphore(12)
-        indexJson.objects.values.map { obj ->
-            async {
-                semaphore.withPermit {
-                    val target = File(assetsDir, "objects/${obj.hash.substring(0, 2)}/${obj.hash}")
-                    downloadManager.downloadDirect(BmclApi.assetUrl(obj.hash), target, obj.hash)
+        coroutineScope {
+            indexJson.objects.values.map { obj ->
+                async {
+                    semaphore.withPermit {
+                        val target = File(assetsDir, "objects/${obj.hash.substring(0, 2)}/${obj.hash}")
+                        downloadManager.downloadDirect(BmclApi.assetUrl(obj.hash), target, obj.hash)
+                    }
                 }
-            }
-        }.awaitAll()
+            }.awaitAll()
+        }
     }
 
     private suspend fun installFabric(

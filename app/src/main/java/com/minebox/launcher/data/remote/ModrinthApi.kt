@@ -3,6 +3,9 @@ package com.minebox.launcher.data.remote
 import com.minebox.launcher.data.model.ModFileInfo
 import com.minebox.launcher.data.model.ModHit
 import com.minebox.launcher.data.model.ModSource
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -22,12 +25,11 @@ object ModrinthApi {
         offset: Int,
         limit: Int = 20
     ): Pair<List<ModHit>, Int> {
-        val facets = buildList {
-            add(listOf("project_type:mod"))
-            if (loader != null) add(listOf("categories:$loader"))
-            if (gameVersion != null) add(listOf("versions:$gameVersion"))
-        }
-        val facetsJson = Http.json.encodeToString(facets)
+        val facetsJson = buildJsonArray {
+            addJsonArray { add("project_type:mod") }
+            if (loader != null) addJsonArray { add("categories:$loader") }
+            if (gameVersion != null) addJsonArray { add("versions:$gameVersion") }
+        }.toString()
         val url = buildString {
             append("$BASE/search?limit=$limit&offset=$offset")
             append("&facets=").append(enc(facetsJson))
