@@ -11,6 +11,7 @@ import com.minebox.launcher.data.model.VersionJson
 import com.minebox.launcher.data.remote.BmclApi
 import com.minebox.launcher.data.remote.ForgeApi
 import com.minebox.launcher.data.remote.Http
+import com.minebox.launcher.data.runtime.RuntimeInstaller
 import com.minebox.launcher.util.MavenUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +20,7 @@ import java.io.IOException
 import java.util.zip.ZipFile
 
 class JavaRuntimeMissingException : IOException(
-    "缺少 Java 运行时，无法执行 Forge / NeoForge 安装处理器。请将 JRE 放入应用私有目录 runtime/ 下。"
+    "缺少 Java 运行时，无法执行 Forge / NeoForge 安装处理器。请先在「设置 → 游戏运行时」中安装运行时。"
 )
 
 interface JavaRunner {
@@ -61,12 +62,15 @@ class ProcessJavaRunner(private val java: File) : JavaRunner {
  * 解析 Forge / NeoForge 安装器（install_profile.json + processors）。
  *
  * 说明：现代 Forge/NeoForge 必须运行安装器处理器，需要 Java 运行时。
- * 运行时不在 APK 内，需按 README 接入 PojavLauncher 的 JRE。
+ * 运行时由 [RuntimeInstaller] 管理（APK 内置的 Android OpenJDK）。
+ * 注意：Android 7+ 可能禁止 exec 应用私有目录的二进制，若处理器执行被
+ * SELinux 拒绝，请改用支持运行时桥接的安装方式。
  */
 class ForgeInstaller(
     private val context: Context,
     private val downloads: DownloadManager,
-    private val gameDir: File
+    private val gameDir: File,
+    private val runtime: RuntimeInstaller
 ) {
     private val versionsDir = File(gameDir, "versions")
     private val librariesDir = File(gameDir, "libraries")
@@ -192,7 +196,8 @@ class ForgeInstaller(
         installerFile: File,
         onProgress: (String, Float) -> Unit
     ) {
-        val java = File(context.filesDir, "runtime/bin/java").takeIf { it.exists() }
+        val java = runtime.selectFor(runtime.guessJavaMajor(gameVersion))
+            ?.home?.let { File(it, "bin/java") }?.takeIf { it.exists() }
             ?: throw JavaRuntimeMissingException()
         val runner = ProcessJavaRunner(java)
         val side = "client"

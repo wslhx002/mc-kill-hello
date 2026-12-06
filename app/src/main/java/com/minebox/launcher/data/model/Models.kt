@@ -210,12 +210,17 @@ data class InstalledVersion(
 data class LaunchPlan(
     val command: List<String>,
     val workingDir: File,
-    val javaExecutable: File?
+    val javaExecutable: File?,
+    val jreHome: File? = null,
+    val ldLibraryPath: String = "",
+    val env: List<String> = emptyList(),
+    val logFile: File? = null,
+    val runtimeReady: Boolean = false
 ) {
     val displayCommand: String
         get() = command.joinToString(" ") { arg ->
             if (arg.contains(' ')) "\"$arg\"" else arg
         }
 
-    val runtimeAvailable: Boolean get() = javaExecutable != null
+    val runtimeAvailable: Boolean get() = jreHome != null
 }

@@ -13,6 +13,8 @@ import com.minebox.launcher.data.remote.BmclApi
 import com.minebox.launcher.data.remote.FabricApi
 import com.minebox.launcher.data.remote.ForgeApi
 import com.minebox.launcher.data.remote.MissingCurseForgeKeyException
+import com.minebox.launcher.data.runtime.MineBoxRt
+import com.minebox.launcher.data.runtime.RuntimeUiState
 import com.minebox.launcher.data.store.AppSettings
 import com.minebox.launcher.di.ServiceLocator
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,7 @@ class AppViewModel : ViewModel() {
     private val gameRepository = ServiceLocator.gameRepository
     private val modRepository = ServiceLocator.modRepository
     private val downloadManager = ServiceLocator.downloadManager
+    private val runtimeInstaller = ServiceLocator.runtimeInstaller
     private val scope = viewModelScope
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
@@ -113,11 +116,16 @@ class AppViewModel : ViewModel() {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val messages = _messages.asSharedFlow()
 
+    private val _runtime = MutableStateFlow(RuntimeUiState())
+    val runtime: StateFlow<RuntimeUiState> = _runtime.asStateFlow()
+
     private var storageReady = false
 
     init {
         loadManifest()
         refreshInstalled()
+        refreshRuntime()
+        scope.launch { withContext(Dispatchers.IO) { MineBoxRt.ensureLoaded() } }
     }
 
     fun onStorageReady() {
@@ -305,7 +313,7 @@ class AppViewModel : ViewModel() {
         scope.launch {
             try {
                 val plan = gameRepository.buildLaunchPlan(version, settings.value)
-                if (plan.javaExecutable == null) {
+                if (!plan.runtimeReady) {
                     _launch.value = LaunchUiState(
                         title = "缺少游戏运行时",
                         message = gameRepository.runtimeHint(),
@@ -313,12 +321,26 @@ class AppViewModel : ViewModel() {
                         success = false
                     )
                 } else {
-                    gameRepository.startGame(plan)
                     _launch.value = LaunchUiState(
-                        title = "已启动",
-                        message = "游戏进程已启动。",
+                        title = "正在启动",
+                        message = "正在启动 ${version.id}，游戏运行中…\n退出后此处显示结果。",
                         command = plan.displayCommand,
                         success = true
+                    )
+                    val code = withContext(Dispatchers.IO) { gameRepository.startGame(plan) }
+                    val logPath = plan.logFile?.absolutePath.orEmpty()
+                    val detail = if (code == 0) {
+                        "Minecraft 正常退出（exit code 0）。\n日志：$logPath"
+                    } else {
+                        "Minecraft 退出，code=$code。\n日志：$logPath\n\n" +
+                            "若未渲染出画面：当前尚未集成 Android OpenGL 桥接层，" +
+                            "JVM 会在初始化图形时退出。这是预期的——运行时层已就绪，渲染层待集成。"
+                    }
+                    _launch.value = LaunchUiState(
+                        title = "游戏已退出",
+                        message = detail,
+                        command = plan.displayCommand,
+                        success = code == 0
                     )
                 }
             } catch (t: Throwable) {
@@ -334,6 +356,43 @@ class AppViewModel : ViewModel() {
 
     fun dismissLaunch() {
         _launch.value = null
+    }
+
+    // ------------------------------------------------------------ 运行时
+
+    fun refreshRuntime() {
+        _runtime.update { it.copy(items = runtimeInstaller.list(), error = null) }
+    }
+
+    fun installRuntime(id: String) {
+        if (_runtime.value.installing) return
+        scope.launch {
+            _runtime.update {
+                it.copy(installing = true, installingId = id, stage = "准备", progress = 0f, error = null)
+            }
+            try {
+                runtimeInstaller.install(id) { stage, p ->
+                    _runtime.update { it.copy(stage = stage, progress = p) }
+                }
+                _runtime.update { it.copy(installing = false, stage = "", progress = 0f) }
+                refreshRuntime()
+                toast("运行时安装完成")
+            } catch (t: Throwable) {
+                _runtime.update { it.copy(installing = false, error = t.message ?: "安装失败") }
+            }
+        }
+    }
+
+    fun uninstallRuntime(id: String) {
+        scope.launch {
+            try {
+                runtimeInstaller.uninstall(id)
+                refreshRuntime()
+                toast("已卸载运行时")
+            } catch (t: Throwable) {
+                toast("卸载失败：${t.message}")
+            }
+        }
     }
 
     // ------------------------------------------------------------ 模组

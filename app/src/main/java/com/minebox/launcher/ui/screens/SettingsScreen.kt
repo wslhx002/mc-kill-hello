@@ -15,12 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minebox.launcher.data.runtime.InstalledRuntime
 import com.minebox.launcher.ui.AppViewModel
 import com.minebox.launcher.ui.components.KeyValueRow
 import com.minebox.launcher.ui.components.SectionCard
@@ -65,6 +68,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenControls: () -> Unit) {
     var curseForgeKey by remember(settings.curseforgeApiKey) {
         mutableStateOf(settings.curseforgeApiKey)
     }
+    val runtime by vm.runtime.collectAsStateWithLifecycle()
     var showAbout by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -139,6 +143,31 @@ fun SettingsScreen(vm: AppViewModel, onOpenControls: () -> Unit) {
         }
 
         item {
+            SectionCard(title = "游戏运行时", icon = Icons.Rounded.Code) {
+                Text(
+                    "启动 Minecraft 需要 Android 版 OpenJDK。APK 已内置安装包，点「安装」解压到应用私有目录。\n注意：当前就绪 JVM 运行时；要渲染出画面还需 Android OpenGL 桥接层（见「关于」说明）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MineTextDim
+                )
+                Spacer(Modifier.height(10.dp))
+                runtime.items.forEach { item ->
+                    RuntimeRow(
+                        item = item,
+                        installing = runtime.installing && runtime.installingId == item.id,
+                        stage = runtime.stage,
+                        progress = runtime.progress,
+                        onInstall = { vm.installRuntime(item.id) },
+                        onUninstall = { vm.uninstallRuntime(item.id) }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                runtime.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        item {
             SectionCard(title = "下载源", icon = Icons.Rounded.Cloud) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -199,7 +228,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenControls: () -> Unit) {
                         Text("申请 Key")
                         Spacer(Modifier.width(4.dp))
                         Icon(
-                            Icons.Rounded.OpenInNew,
+                            Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp)
                         )
@@ -268,6 +297,44 @@ fun SettingsScreen(vm: AppViewModel, onOpenControls: () -> Unit) {
 }
 
 @Composable
+private fun RuntimeRow(
+    item: InstalledRuntime,
+    installing: Boolean,
+    stage: String,
+    progress: Float,
+    onInstall: () -> Unit,
+    onUninstall: () -> Unit
+) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MineSurface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${item.label}  ·  ${item.id}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (item.installed) "已安装 · ${item.version.take(10)}" else "未安装",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.installed) MineGreen else MineTextDim
+                    )
+                }
+                if (item.installed) {
+                    OutlinedButton(onClick = onUninstall, shape = RoundedCornerShape(10.dp)) { Text("卸载") }
+                } else {
+                    Button(onClick = onInstall, enabled = !installing, shape = RoundedCornerShape(10.dp)) {
+                        Text(if (installing) "安装中" else "安装")
+                    }
+                }
+            }
+            if (installing) {
+                Spacer(Modifier.height(8.dp))
+                Text(stage, style = MaterialTheme.typography.labelSmall, color = MineTextDim)
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     AlertDialog(
@@ -301,7 +368,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text("运行时", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "运行游戏需要 PojavLauncher（GPL-3.0）的 JRE 与 LWJGL/OpenGL 原生组件。当前构建未内置，启动前请在设置中查看说明。",
+                    "Android OpenJDK（OpenJDK GPLv2 + Classpath exception，不传染）已内置，在「游戏运行时」中安装即可启动 JVM。\n要让游戏渲染出画面，还需 Android OpenGL 桥接层（Pojav 的 libpojavexec.so 为 GPL-3.0，或 clean-room 重写），当前构建未集成——JVM 会在初始化图形时退出。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MineTextDim
                 )

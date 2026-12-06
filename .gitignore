@@ -11,3 +11,7 @@
 local.properties
 .android-sdk
 *.apk
+
+# Pojav extracted materials (not redistributed in source)
+.pojav-extract/
+/app/src/main/assets/runtime/

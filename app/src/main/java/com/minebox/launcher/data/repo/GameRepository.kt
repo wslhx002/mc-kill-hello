@@ -1,6 +1,7 @@
 package com.minebox.launcher.data.repo
 
 import android.content.Context
+import android.os.Build
 import com.minebox.launcher.data.download.DownloadManager
 import com.minebox.launcher.data.download.sha1
 import com.minebox.launcher.data.install.ForgeInstaller
@@ -18,6 +19,9 @@ import com.minebox.launcher.data.model.VersionJson
 import com.minebox.launcher.data.remote.BmclApi
 import com.minebox.launcher.data.remote.FabricApi
 import com.minebox.launcher.data.remote.Http
+import com.minebox.launcher.data.runtime.InstalledRuntime
+import com.minebox.launcher.data.runtime.MineBoxRt
+import com.minebox.launcher.data.runtime.RuntimeInstaller
 import com.minebox.launcher.data.store.AppSettings
 import com.minebox.launcher.util.MavenUtils
 import com.minebox.launcher.util.Rules
@@ -42,13 +46,16 @@ import java.util.zip.ZipInputStream
 
 class GameRepository(
     private val context: Context,
-    private val downloads: DownloadManager
+    private val downloads: DownloadManager,
+    private val runtime: RuntimeInstaller
 ) {
     val gameDir: File get() = StorageAccess.minecraftDir()
     val versionsDir: File get() = File(gameDir, "versions")
     val librariesDir: File get() = File(gameDir, "libraries")
     val assetsDir: File get() = File(gameDir, "assets")
-    val runtimeDir: File get() = File(context.filesDir, "runtime")
+    val runtimeDir: File get() = runtime.runtimeRoot
+    private val cacheDir: File get() = context.cacheDir
+    private val logDir: File get() = File(context.filesDir, "logs").apply { mkdirs() }
 
     // ---------------------------------------------------------------- 列表
 
@@ -297,7 +304,7 @@ class GameRepository(
     ): InstalledVersion {
         val chosen = loaderVersion?.takeIf { it.isNotBlank() }
             ?: throw IOException("请选择 ${loader.label} 版本")
-        val installer = ForgeInstaller(context, downloads, gameDir)
+        val installer = ForgeInstaller(context, downloads, gameDir, runtime)
         val versionDir = installer.install(api, gameVersionId, chosen, loader) { stage, progress ->
             onProgress(stage, 0.86f + progress * 0.13f)
         }
@@ -362,16 +369,45 @@ class GameRepository(
 
     // ---------------------------------------------------------------- 启动
 
-    fun findJavaExecutable(): File? = File(runtimeDir, "bin/java").takeIf { it.exists() }
+    /** Java executable for the best installed runtime (used by Forge processors). */
+    fun findJavaExecutable(): File? =
+        runtime.selectFor(null)?.home?.let { File(it, "bin/java") }?.takeIf { it.exists() }
 
     fun runtimeHint(): String = buildString {
-        append("未检测到游戏运行时（Java）。\n\n")
-        append("版本、依赖、资源与模组管理已可使用；真正运行 Minecraft 还需要 Android 版 JRE 与 PojavLauncher 的 LWJGL / OpenGL 原生组件。\n\n")
-        append("期望的 Java 路径：\n")
-        append(File(runtimeDir, "bin/java").absolutePath)
-        append("\n\n")
-        append("可参考 Zalith Launcher 2 / PojavLauncher 的运行时接入方式（GPLv3）。")
+        append("未安装游戏运行时（Android OpenJDK）。\n\n")
+        append("请在「设置 → 游戏运行时」中安装内置的 Java 运行时后再启动。\n\n")
+        append("运行时位置：${runtime.runtimeRoot.absolutePath}")
     }
+
+    private fun selectRuntimeForVersion(version: InstalledVersion): InstalledRuntime? {
+        val chain = runCatching { loadChain(version.id) }.getOrNull().orEmpty()
+        val base = chain.firstOrNull()?.second
+        val major = base?.javaVersion?.majorVersion?.takeIf { it > 0 }
+            ?: runtime.guessJavaMajor(version.gameVersion)
+        return runtime.selectFor(major)
+    }
+
+    private fun jreLibDir(jreHome: File): String =
+        if (File(jreHome, "lib/aarch64").exists()) "lib/aarch64" else "lib"
+
+    private fun buildLdLibraryPath(jreHome: File): String {
+        val lib = jreLibDir(jreHome)
+        val parts = mutableListOf(
+            File(jreHome, "$lib/server").absolutePath,
+            File(jreHome, "$lib/jli").absolutePath,
+            File(jreHome, lib).absolutePath,
+            runtime.nativeLibDir
+        )
+        if (File("/system/lib64").exists()) parts += "/system/lib64"
+        if (File("/vendor/lib64").exists()) parts += "/vendor/lib64"
+        return parts.joinToString(":")
+    }
+
+    private fun buildEnv(jreHome: File): List<String> = listOf(
+        "JAVA_HOME=${jreHome.absolutePath}",
+        "HOME=${gameDir.absolutePath}",
+        "TMPDIR=${cacheDir.absolutePath}"
+    )
 
     suspend fun buildLaunchPlan(version: InstalledVersion, settings: AppSettings): LaunchPlan =
         withContext(Dispatchers.IO) {
@@ -427,9 +463,23 @@ class GameRepository(
             val jvmArgs = mutableListOf<String>()
             jvmArgs += "-Xmx${settings.memoryMb.coerceAtLeast(512)}M"
             jvmArgs += "-Xms512M"
-            if (rawJvmArgs.none { it.startsWith("-Djava.library.path") }) {
-                jvmArgs += "-Djava.library.path=${nativesDir.absolutePath}"
+
+            val rt = selectRuntimeForVersion(version)
+            val jreHome = rt?.home
+            val javaLibraryPath = listOf(nativesDir.absolutePath, runtime.nativeLibDir)
+                .joinToString(File.pathSeparator)
+            if (jreHome != null) {
+                jvmArgs += "-Djava.home=${jreHome.absolutePath}"
             }
+            jvmArgs += "-Djava.io.tmpdir=${cacheDir.absolutePath}"
+            jvmArgs += "-Duser.home=${gameDir.absolutePath}"
+            jvmArgs += "-Dos.name=Linux"
+            jvmArgs += "-Dos.version=Android-${Build.VERSION.RELEASE}"
+            if (rawJvmArgs.none { it.startsWith("-Djava.library.path") }) {
+                jvmArgs += "-Djava.library.path=$javaLibraryPath"
+            }
+            jvmArgs += "-Djna.boot.library.path=${runtime.nativeLibDir}"
+            jvmArgs += "-Djdk.lang.Process.launchMechanism=FORK"
             jvmArgs += "-Dminecraft.launcher.brand=MineBox"
             jvmArgs += "-Dminecraft.launcher.version=1.0.0"
             val customArgs = settings.jvmArgs.trim()
@@ -461,22 +511,48 @@ class GameRepository(
             }
 
             val mainClass = child.mainClass.ifBlank { "net.minecraft.client.main.Main" }
-            val java = findJavaExecutable()
-            val command = mutableListOf(java?.absolutePath ?: "java")
+            // argv[0] = "java" (JLI_Launch convention); the runtime is located via
+            // LD_LIBRARY_PATH / -Djava.home rather than exec'ing a binary.
+            val command = mutableListOf("java")
             command += jvmArgs
             command += mainClass
             command += gameArgs
-            LaunchPlan(command = command, workingDir = gameDir, javaExecutable = java)
+            val ldPath = jreHome?.let { buildLdLibraryPath(it) }.orEmpty()
+            val env = jreHome?.let { buildEnv(it) }.orEmpty()
+            val logFile = File(logDir, "latest.log")
+            LaunchPlan(
+                command = command,
+                workingDir = gameDir,
+                javaExecutable = jreHome?.let { File(it, "bin/java") },
+                jreHome = jreHome,
+                ldLibraryPath = ldPath,
+                env = env,
+                logFile = logFile,
+                runtimeReady = jreHome != null
+            )
         }
 
-    suspend fun startGame(plan: LaunchPlan): Process = withContext(Dispatchers.IO) {
-        val java = plan.javaExecutable ?: throw IOException(runtimeHint())
-        val command = plan.command.toMutableList()
-        if (command.isNotEmpty()) command[0] = java.absolutePath
-        ProcessBuilder(command)
-            .directory(plan.workingDir)
-            .redirectErrorStream(true)
-            .start()
+    /**
+     * Launch the game in-process via the native JVM bridge. Blocks until the
+     * JVM exits. Must be called off the main thread.
+     *
+     * @return JVM exit code (0 = clean). Negative values indicate a bridge
+     *         failure (e.g. libjli.so could not be loaded).
+     */
+    suspend fun startGame(plan: LaunchPlan): Int = withContext(Dispatchers.IO) {
+        val jreHome = plan.jreHome ?: throw IOException(runtimeHint())
+        if (plan.ldLibraryPath.isBlank()) throw IOException("运行时路径未就绪")
+        if (!MineBoxRt.ensureLoaded()) {
+            throw IOException("无法加载运行时桥 libmineboxrt.so，请检查 APK 完整性。")
+        }
+        plan.logFile?.parentFile?.mkdirs()
+        MineBoxRt.launch(
+            args = plan.command.toTypedArray(),
+            ldLibraryPath = plan.ldLibraryPath,
+            env = plan.env.toTypedArray(),
+            logFile = plan.logFile?.absolutePath
+                ?: File(logDir, "latest.log").absolutePath
+        )
     }
 
     fun modsDir(version: InstalledVersion): File = File(version.dir, "mods")
