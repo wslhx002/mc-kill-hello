@@ -12,7 +12,9 @@ android {
     defaultConfig {
         applicationId = "com.minebox.launcher"
         minSdk = 26
-        targetSdk = 35
+        // targetSdk 28 is required: Android 10+ forbids executing binaries located in the
+        // app's data dir when targetSdk >= 29, which would break running the bundled JRE.
+        targetSdk = 28
         versionCode = 2
         versionName = "1.1.0"
         vectorDrawables { useSupportLibrary = true }
