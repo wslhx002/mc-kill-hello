@@ -299,7 +299,7 @@ class AppViewModel : ViewModel() {
                             launched = true,
                             log = gameRepo.readLaunchLog()
                         )
-                        messages.tryEmit("JVM 进程已启动（PID ${process.pid()}）")
+                        messages.tryEmit("JVM 进程已启动")
                     } else {
                         launch.value = launch.value.copy(
                             error = "JVM 已退出（exit=${process.exitValue()}）。详见下方日志。",
