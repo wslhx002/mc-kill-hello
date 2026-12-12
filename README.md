@@ -6,8 +6,8 @@ Android 手机上的 **Minecraft Java 版启动器**。在应用进程内直接�
 
 ## 下载
 
-- 直接下载 APK（推荐）：[MineBox-1.2.0-debug.apk](https://github.com/wslhx002/mc-kill-hello/releases/latest)
-- 仓库内文件：[MineBox-1.2.0-debug.apk](./MineBox-1.2.0-debug.apk)
+- 直接下载 APK（推荐）：[Releases](https://github.com/wslhx002/mc-kill-hello/releases/latest)
+- 仓库内文件：[MineBox-1.2.1-debug.apk](./MineBox-1.2.1-debug.apk)
 
 > debug 签名，安装时需允许"未知来源"。
 
@@ -15,7 +15,8 @@ Android 手机上的 **Minecraft Java 版启动器**。在应用进程内直接�
 
 - **版本安装**：原版（BMCLAPI 镜像，含依赖库与 assets 分片并发下载）、Fabric、Forge、NeoForge（走官方 installer 的 processors 流程）
 - **模组**：Modrinth + CurseForge 搜索、下载、依赖解析
-- **运行环境**：内置 Pojav 的 JRE17 arm64 一键下载 / 解压 / 权限修复 / `bin/java` 自检，随时可删除重装
+- **运行环境**：内置 Pojav 的 JRE17 arm64 一键下载 / 解压 / 权限修复 / `bin/java` 自检，随时可删除重装；GitHub 直连不通时自动在 3 条加速线路间回退
+- **横屏界面**：启动器与游戏统一为横屏（`sensorLandscape`），左侧图标栏 + 内容区布局
 - **游戏目录**：固定为 `/storage/emulated/0/mc-hello-qdq/.minecraft/`（FCL 风格，方便和别的启动器共用存档与 mods）
 - **启动方式**：进程内 JVM（`VMLauncher.launchJVM`），EGL 桥接 SurfaceView，GL4ES 把 OpenGL 转到 GLES
 - **触控**：右侧拖拽转视角、左下摇杆 WASD、跳 / 潜行 / 背包 / 聊天、左键右键、准星、一键退出

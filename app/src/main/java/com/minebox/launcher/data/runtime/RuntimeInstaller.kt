@@ -100,10 +100,6 @@ class RuntimeInstaller(
             if (archive.exists() && archive.length() < MIN_ARCHIVE_BYTES) archive.delete()
             onProgress("下载 Java ${bundle.major} 运行时…")
             fetch(bundle.url, archive, "Java ${bundle.major} 运行时 (${bundle.abi})", onProgress)
-            if (archive.length() < MIN_ARCHIVE_BYTES) {
-                archive.delete()
-                error("下载内容异常（${archive.length()} 字节），请检查网络后重试")
-            }
 
             onProgress("解压运行时（约 160 MB，请稍候）…")
             runtimeDir.deleteRecursively()
@@ -143,7 +139,11 @@ class RuntimeInstaller(
         sources.forEachIndexed { index, src ->
             try {
                 onProgress("下载 $label · 线路 ${index + 1}/${sources.size}")
-                return downloadManager.download(src, target, null, displayName = label)
+                val file = downloadManager.download(src, target, null, displayName = label)
+                val size = file.length()
+                if (size >= MIN_ARCHIVE_BYTES) return file
+                file.delete()
+                last = IllegalStateException("线路 ${index + 1} 返回内容异常（$size 字节）")
             } catch (e: Exception) {
                 last = e
             }
