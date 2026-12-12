@@ -1,6 +1,7 @@
 package com.minebox.launcher.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,17 +104,24 @@ fun ModsScreen(vm: AppViewModel) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { doSearch(true) })
             )
-            Spacer(Modifier.height(6.dp))
-            Text("加载器", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(4.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("加载器", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FilterChip(selected = selectedLoader == null, onClick = { selectedLoader = null }, label = { Text("全部") })
                 LoaderType.entries.filter { it != LoaderType.VANILLA }.forEach { l ->
                     FilterChip(selected = selectedLoader == l, onClick = { selectedLoader = l }, label = { Text(l.displayName) })
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("游戏版本", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("版本", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FilterChip(selected = selectedGame == null, onClick = { selectedGame = null }, label = { Text("全部") })
                 commonGameVersions.forEach { g ->
                     FilterChip(selected = selectedGame == g, onClick = { selectedGame = g }, label = { Text(g) })
@@ -127,7 +136,7 @@ fun ModsScreen(vm: AppViewModel) {
         when {
             state.loading && state.hits.isEmpty() -> BoxCentered { CircularProgressIndicator() }
             state.hits.isEmpty() -> EmptyState("没有找到模组")
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(state.hits, key = { "${it.source}-${it.id}" }) { hit ->
                     ModCard(hit) { detailHit = hit }
                 }
