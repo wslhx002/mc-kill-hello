@@ -25,6 +25,7 @@ import com.minebox.launcher.data.di.ServiceLocator
 import com.minebox.launcher.data.download.DownloadStatus
 import com.minebox.launcher.ui.AppViewModel
 import com.minebox.launcher.ui.components.EmptyState
+import com.minebox.launcher.ui.components.PageHeader
 import com.minebox.launcher.ui.toSizeText
 
 @Composable
@@ -32,14 +33,15 @@ fun DownloadsScreen(vm: AppViewModel) {
     val tasks by vm.downloadTasks.collectAsState()
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("下载任务", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(onClick = { ServiceLocator.downloadManager.clearFinished() }) { Text("清理已完成") }
-        }
+        PageHeader(
+            "下载",
+            "全部下载任务与实时速度",
+            actions = {
+                OutlinedButton(onClick = { ServiceLocator.downloadManager.clearFinished() }) {
+                    Text("清理已完成")
+                }
+            }
+        )
         if (tasks.isEmpty()) {
             EmptyState("暂无下载任务")
         } else {

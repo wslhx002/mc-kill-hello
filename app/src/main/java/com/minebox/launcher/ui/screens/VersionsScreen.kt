@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -46,6 +49,7 @@ import com.minebox.launcher.data.model.LoaderType
 import com.minebox.launcher.ui.AppViewModel
 import com.minebox.launcher.ui.components.EmptyState
 import com.minebox.launcher.ui.components.LoaderBadge
+import com.minebox.launcher.ui.components.PageHeader
 import com.minebox.launcher.ui.components.SectionCard
 import kotlinx.coroutines.launch
 
@@ -54,43 +58,50 @@ fun VersionsScreen(vm: AppViewModel, onLaunch: (String) -> Unit) {
     val installed by vm.installed.collectAsState()
     var showSheet by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
-        if (installed.isEmpty()) {
-            EmptyState("还没有安装版本，点击右下角 + 安装")
-        } else {
-            LazyColumn(Modifier.fillMaxSize().padding(vertical = 8.dp)) {
-                items(installed, key = { it.id }) { v ->
-                    SectionCard {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(v.id, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    LoaderBadge(v.loader)
-                                    Spacer(Modifier.padding(4.dp))
-                                    Text(
-                                        "MC ${v.gameVersion}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(
+            "版本",
+            "已安装的 Minecraft 版本",
+            actions = {
+                Button(onClick = { showSheet = true }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("安装版本")
+                }
+            }
+        )
+        Box(Modifier.fillMaxSize()) {
+            if (installed.isEmpty()) {
+                EmptyState("还没有安装版本，点右上角「安装版本」")
+            } else {
+                LazyColumn(Modifier.fillMaxSize().padding(vertical = 6.dp)) {
+                    items(installed, key = { it.id }) { v ->
+                        SectionCard {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.id, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        LoaderBadge(v.loader)
+                                        Spacer(Modifier.padding(4.dp))
+                                        Text(
+                                            "MC ${v.gameVersion}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                            }
-                            IconButton(onClick = { onLaunch(v.id) }) {
-                                Icon(Icons.Rounded.PlayArrow, "启动", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            IconButton(onClick = { vm.deleteVersion(v.id) }) {
-                                Icon(Icons.Rounded.Delete, "删除", tint = MaterialTheme.colorScheme.error)
+                                IconButton(onClick = { onLaunch(v.id) }) {
+                                    Icon(Icons.Rounded.PlayArrow, "启动", tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(onClick = { vm.deleteVersion(v.id) }) {
+                                    Icon(Icons.Rounded.Delete, "删除", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
+                    item { Spacer(Modifier.height(16.dp)) }
                 }
-                item { Spacer(Modifier.height(80.dp)) }
             }
-        }
-
-        Button(onClick = { showSheet = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
-            Icon(Icons.Rounded.Add, null)
-            Spacer(Modifier.padding(4.dp))
-            Text("安装版本")
         }
     }
 

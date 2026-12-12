@@ -15,8 +15,8 @@ android {
         // targetSdk 28 is required: Android 10+ forbids exec() of binaries living in the
         // app data dir for targetSdk >= 29, which would break the bundled JRE.
         targetSdk = 28
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
         vectorDrawables { useSupportLibrary = true }
     }
 

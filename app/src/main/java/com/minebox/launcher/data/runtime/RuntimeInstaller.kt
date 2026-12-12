@@ -3,7 +3,9 @@ package com.minebox.launcher.data.runtime
 import android.content.Context
 import android.os.Build
 import com.minebox.launcher.data.download.DownloadManager
+import com.minebox.launcher.data.store.SettingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
@@ -29,12 +31,24 @@ data class RuntimeStatus(
  * Downloads an Android-compatible OpenJDK (PojavLauncher JRE) into files/runtime so that
  * libpojavexec can dlopen its libjvm.so and create a JVM inside this process.
  */
-class RuntimeInstaller(context: Context, private val downloadManager: DownloadManager) {
+class RuntimeInstaller(
+    context: Context,
+    private val downloadManager: DownloadManager,
+    private val settingsStore: SettingsStore
+) {
     private val appContext = context.applicationContext
     val runtimeDir: File = File(appContext.filesDir, "runtime")
     private val cacheDir: File = File(appContext.cacheDir, "jre")
 
     private companion object {
+        /** GitHub release 在国内经常连不上，按顺序做多线路回退。 */
+        val GITHUB_MIRRORS = listOf(
+            "https://ghfast.top/",
+            "https://gh-proxy.com/",
+            "https://ghproxy.net/"
+        )
+        const val MIN_ARCHIVE_BYTES = 15L * 1024 * 1024
+
         const val JRE17_ARM64 =
             "https://github.com/PojavLauncherTeam/android-openjdk-build-multiarch/releases/download/jre17-ec28559/jre17-arm64-20210825-release.tar.xz"
         const val JRE17_X86_64 =
@@ -83,16 +97,23 @@ class RuntimeInstaller(context: Context, private val downloadManager: DownloadMa
         withContext(Dispatchers.IO) {
             cacheDir.mkdirs()
             val archive = File(cacheDir, "jre-${bundle.major}-${bundle.abi}.tar.xz")
+            if (archive.exists() && archive.length() < MIN_ARCHIVE_BYTES) archive.delete()
             onProgress("下载 Java ${bundle.major} 运行时…")
-            downloadManager.download(
-                bundle.url, archive, null,
-                displayName = "Java ${bundle.major} 运行时 (${bundle.abi})"
-            )
+            fetch(bundle.url, archive, "Java ${bundle.major} 运行时 (${bundle.abi})", onProgress)
+            if (archive.length() < MIN_ARCHIVE_BYTES) {
+                archive.delete()
+                error("下载内容异常（${archive.length()} 字节），请检查网络后重试")
+            }
 
-            onProgress("解压运行时（约 100 MB，请稍候）…")
+            onProgress("解压运行时（约 160 MB，请稍候）…")
             runtimeDir.deleteRecursively()
             runtimeDir.mkdirs()
-            extractTarXz(archive, runtimeDir, onProgress)
+            try {
+                extractTarXz(archive, runtimeDir, onProgress)
+            } catch (e: Exception) {
+                runtimeDir.deleteRecursively()
+                throw IllegalStateException("解压失败: ${e.message}", e)
+            }
 
             onProgress("设置可执行权限…")
             applyExecPermissions(runtimeDir)
@@ -107,6 +128,31 @@ class RuntimeInstaller(context: Context, private val downloadManager: DownloadMa
             onProgress("运行时安装完成")
             java
         }
+
+    /** 依次尝试镜像与官方地址，任一成功即返回。 */
+    private suspend fun fetch(
+        url: String,
+        target: File,
+        label: String,
+        onProgress: (String) -> Unit
+    ): File {
+        val mirrorFirst = settingsStore.settings.first().useBmclapi
+        val mirrored = GITHUB_MIRRORS.map { it + url }
+        val sources = if (mirrorFirst) mirrored + url else listOf(url) + mirrored
+        var last: Exception? = null
+        sources.forEachIndexed { index, src ->
+            try {
+                onProgress("下载 $label · 线路 ${index + 1}/${sources.size}")
+                return downloadManager.download(src, target, null, displayName = label)
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw IllegalStateException(
+            "下载失败（${sources.size} 条线路均不可用）: ${last?.message}",
+            last
+        )
+    }
 
     fun delete() {
         runtimeDir.deleteRecursively()

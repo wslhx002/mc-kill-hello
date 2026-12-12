@@ -26,7 +26,7 @@ object ServiceLocator {
         app = context.applicationContext as Application
         downloadManager = DownloadManager()
         settingsStore = SettingsStore(context)
-        runtimeInstaller = RuntimeInstaller(context, downloadManager)
+        runtimeInstaller = RuntimeInstaller(context, downloadManager, settingsStore)
         gameRepository = GameRepository(context, settingsStore, downloadManager, runtimeInstaller)
         modRepository = ModRepository(downloadManager, settingsStore)
     }

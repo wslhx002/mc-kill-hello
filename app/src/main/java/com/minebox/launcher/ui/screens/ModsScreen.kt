@@ -56,6 +56,7 @@ import com.minebox.launcher.data.model.ModHit
 import com.minebox.launcher.data.model.ModSource
 import com.minebox.launcher.ui.AppViewModel
 import com.minebox.launcher.ui.components.EmptyState
+import com.minebox.launcher.ui.components.PageHeader
 import com.minebox.launcher.ui.components.SourceBadge
 import com.minebox.launcher.ui.toCountText
 import com.minebox.launcher.ui.toDateText
@@ -83,6 +84,7 @@ fun ModsScreen(vm: AppViewModel) {
     LaunchedEffect(selectedSource, selectedLoader, selectedGame) { doSearch(true) }
 
     Column(Modifier.fillMaxSize()) {
+        PageHeader("模组", "从 Modrinth 或 CurseForge 下载")
         TabRow(selectedTabIndex = ModSource.entries.indexOf(selectedSource)) {
             ModSource.entries.forEach { src ->
                 Tab(selected = selectedSource == src, onClick = { selectedSource = src }, text = { Text(src.displayName) })
