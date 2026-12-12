@@ -1,0 +1,14 @@
+.gradle/
+/app/build/
+build/
+.android-sdk/
+local.properties
+.kotlin/
+*.apk
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+*.log
+.agent/
